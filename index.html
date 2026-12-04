@@ -52,8 +52,12 @@ p+p{margin-top:.45em}b{font-weight:700}
 @keyframes fall{0%{transform:translate3d(0,0,0) rotate(0)}33%{transform:translate3d(calc(var(--dx)*.6),35vh,0) rotate(160deg)}66%{transform:translate3d(calc(var(--dx)*-.3),72vh,0) rotate(300deg)}100%{transform:translate3d(var(--dx),112vh,0) rotate(480deg)}}
 .sp{bottom:-10px;width:5px;height:5px;border-radius:50%;background:radial-gradient(#fff9d6,#f3c24a 60%,transparent 72%);box-shadow:0 0 10px 2px #f3c24a99;animation:rise linear forwards}
 @keyframes rise{0%{opacity:0;transform:translate3d(0,0,0)}15%{opacity:1}50%{opacity:.5}100%{opacity:0;transform:translate3d(var(--dx),-70vh,0)}}
+#mu{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:25;width:44px;height:44px;border-radius:50%;border:1px solid #946510;background:#fff4d2e6;color:#946510;font-size:20px;cursor:pointer;opacity:0;pointer-events:none;transition:opacity 1s;box-shadow:0 4px 14px #0004}
+body.on #mu{opacity:1;pointer-events:auto}#mu.off::after{content:'';position:absolute;left:10px;right:10px;top:50%;height:2px;background:#946510;transform:rotate(-40deg)}
 @media (prefers-reduced-motion:reduce){.pt,.sp{display:none}}
 </style></head><body>
+<audio id="bgm" src="music.mp3" loop preload="auto"></audio>
+<button id="mu" type="button" aria-label="సంగీతం ఆన్/ఆఫ్">♪</button>
 <div id="fill"></div><div id="cam"></div><div id="vig"></div>
 
 <div id="gate" role="button" tabindex="0" aria-label="ఆహ్వానం తెరవండి">
@@ -141,7 +145,24 @@ function open(){if(opened)return;opened=true;gate.classList.add('open');
  var t0=performance.now(),D=rm?1:3800;
  (function step(n){var p=Math.min(1,(n-t0)/D),e=1-Math.pow(1-p,3);intro=2.3-1.3*e;show=ss((p-.45)/.55);
   if(p<1)requestAnimationFrame(step);else{document.body.style.overflow='';intro=1;show=1}})(t0);
- drift()}
+ document.body.classList.add('on');playMusic();drift()}
+
+var bgm=document.getElementById('bgm'),mu=document.getElementById('mu'),muted=false,synth=null,noFile=false;
+bgm.addEventListener('error',function(){noFile=true;if(opened&&!muted)startSynth()});
+function startSynth(){if(synth)return;var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+ var c=new AC(),m=c.createGain(),f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=900;m.gain.value=0;f.connect(m);m.connect(c.destination);
+ m.gain.linearRampToValueAtTime(.5,c.currentTime+4);
+ [130.81,196,261.63].forEach(function(fr,i){[-3,3].forEach(function(dt){var o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.value=fr;o.detune.value=dt;g.gain.value=i?.035:.06;o.connect(g);g.connect(f);o.start()})});
+ var N=[523.25,587.33,659.25,783.99,880];
+ function bell(){if(c.state!=='running')return;var fr=N[Math.floor(Math.random()*5)],t=c.currentTime;
+  [[1,.16],[2.76,.06],[5.4,.025]].forEach(function(p){var o=c.createOscillator(),g=c.createGain();o.frequency.value=fr*p[0];g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(p[1],t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+4.5);o.connect(g);g.connect(m);o.start(t);o.stop(t+4.6)})}
+ synth={c:c,m:m,t:setInterval(bell,3200)};bell()}
+function playMusic(){if(noFile){startSynth();return}bgm.volume=.7;var p=bgm.play();if(p&&p.catch)p.catch(function(){noFile=true;startSynth()})}
+mu.addEventListener('click',function(){muted=!muted;mu.classList.toggle('off',muted);bgm.muted=muted;
+ if(synth)synth.m.gain.setTargetAtTime(muted?0:.5,synth.c.currentTime,.3);
+ else if(!muted&&bgm.paused)playMusic()});
+document.addEventListener('visibilitychange',function(){if(!opened)return;
+ if(document.hidden){bgm.pause();if(synth)synth.c.suspend()}else if(!muted){if(synth)synth.c.resume();else bgm.play().catch(function(){})}});
 gate.addEventListener('click',open);gate.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' ')open()});
 
 function drift(){if(rm)return;
